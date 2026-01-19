@@ -1,3 +1,4 @@
+from django import views
 from django.contrib.auth.decorators import login_required
 from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import path
@@ -47,3 +48,17 @@ urlpatterns = [
         name='reload_field'
     ),
 ]
+# from crm import views
+
+# app_name = "common"
+
+# urlpatterns = [
+#     path(
+#         "userprofile/change/",
+#         views.userprofile_change,
+#         name="common_userprofile_change",
+#     ),
+# ]
+
+
+

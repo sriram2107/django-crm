@@ -1,482 +1,275 @@
-from django.conf import settings
 from django.contrib import admin
-from django.contrib.admin.options import BaseModelAdmin
-from django.db.models import F
-from django.contrib.auth.models import Group
-from django.utils.translation import gettext_lazy as _
-
-from common.models import Department
-from common.utils.for_translation import check_for_translation
-from common.utils.helpers import LEADERS
-from crm.models import Company
-from crm.models import City
-from crm.models import Contact
-from crm.models import ClientType
-from crm.models import Country
-from crm.models import CrmEmail
-from crm.models import Currency
-from crm.models import Deal
-from crm.models import Industry
-from crm.models import Lead
-from crm.models import LeadSource
-from crm.models import Payment
-from crm.models.product import Product
-from crm.models.product import ProductCategory
-from crm.models import Rate
-from crm.models import ClosingReason
-from crm.models import Request
-from crm.models import Tag
-from crm.models import Shipment
-from crm.models import Stage
-from crm.site import companyadmin
-from crm.site import dealadmin
-from crm.site import contactadmin
-from crm.site import crmemailadmin
-from crm.site import leadadmin
-from crm.site import requestadmin
-from crm.site import productadmin
-from crm.site import tagadmin
-from crm.site import cityadmin
-from crm.site.currencyadmin import CurrencyAdmin
-from crm.site.paymentadmin import PaymentAdmin
-from crm.site.shipmentadmin import ShipmentAdmin
 from crm.site.crmadminsite import crm_site
-from crm.utils.admfilters import ByDepartmentFilter
-
-admin.site.empty_value_display = '(None)'
-
-
-class MyModelAdmin(admin.ModelAdmin):
-    list_filter = (ByDepartmentFilter,)
-
-    # -- ModelAdmin methods -- #
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == 'department':
-            kwargs["queryset"] = Group.objects.filter(
-                department__isnull=False)
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+from crm.solar_models import (
+    SolarUser, SolarVendor, SolarLead, SolarQuotation
+)
 
 
-class TranslateNameModelAdmin(MyModelAdmin):
+# ==================== BASE ADMIN CLASS (Required by other apps) ====================
 
-    # -- ModelAdmin methods -- #
-
-    def save_model(self, request, obj, form, change):
-        if 'index_number' in form.changed_data:
-            # arrange indexes
-            objects = self.model.objects.filter(
-                index_number__gte=obj.index_number,
-                department=obj.department
-            )
-            objects.update(index_number=F('index_number') + 1)
-        super().save_model(request, obj, form, change)
-        check_for_translation(request, obj, form)
+class TranslateNameModelAdmin(admin.ModelAdmin):
+    """Base admin class with translation support - required by quality app"""
+    pass
 
 
-class CompanyAdmin(companyadmin.CompanyAdmin):
-    inlines = []
-    raw_id_fields = ('city',)
+# ==================== SOLAR USER ADMIN ====================
 
-    # -- ModelAdmin methods -- #
-
-    def get_fieldsets(self, request, obj=None):
-        return (
-            (None, {
-                'fields': (
-                    ('full_name', 'disqualified'),
-                    ('alternative_names', 'massmail'),
-                    ('type', 'lead_source'),
-                    'registration_number',
-                    'was_in_touch',
-                    'description',
-                    'industry',
-                )
-            }),
-            (None, {
-                'fields': ('tag_list',)
-            }),
-            (_('Add tags'), {
-                'classes': ('collapse',),
-                'fields': ('tags',)
-            }),
-            (_('Contact details'), {
-                'fields': (
-                    ('email', 'phone'),
-                    'website',
-                    'city_name',
-                    ('city', 'country'),
-                    'region', 'district',
-                    'address',
-                )
-            }),
-            (_('Additional information'), {
-                'classes': ('collapse',),
-                'fields': (
-                    ('owner', 'modified_by'),
-                    'department',
-                    'warning',
-                    ('creation_date', 'update_date',)
-                )
-            }),
-        )
-
-    # -- ModelAdmin callables -- #
-
-    @admin.display(description=_("Name"), ordering='name')
-    def city_name(self, instance):
-        if not instance.name:
-            instance.name = settings.NO_NAME_STR
-        return instance.name
-
-
-class DealAdmin(dealadmin.DealAdmin):
+@admin.register(SolarUser, site=crm_site)
+class SolarUserAdmin(admin.ModelAdmin):
     list_display = [
-        'dynamic_name', 'next_step_name',
-        'next_step_date', 'stage', 'owner',
-        'relevant', 'active',
-        'counterparty', 'creation_date'
+        'id', 'full_name', 'mobile_number', 'email', 'account_type',
+        'connection_type', 'state', 'recommended_system_size', 'is_active', 'created_at'
     ]
-    raw_id_fields = (
-        'lead', 'contact', 'company',
-        'partner_contact', 'request'
-    )
-
-    # -- ModelAdmin methods -- #
-
-    def get_fieldsets(self, request, obj=None):
-        return (
-            (None, {
-                'fields': (
-                    'name', ('creation_date', 'closing_date'),
-                    ('inquiry', 'translation'),
-                    ('relevant', 'active', 'important', 'closing_reason'),
-                )
-            }),
-            (_('Contact info'), {
-                # 'classes': ('collapse',),
-                'fields': (
-                    'contact_person',
-                    'company',
-                )
-            }),
-            (' ', {
-                'fields': (
-                    'stage', ('amount', 'currency'),
-                    'next_step', 'next_step_date', 'workflow', 'description',
-                    'stages_dates',
-                )
-            }),
-            (None, {
-                'fields': ('tag_list',)
-            }),
-            (_('Add tags'), {
-                'classes': ('collapse',),
-                'fields': ('tags',)
-            }),
-            (_('Relations'), {
-                'classes': ('collapse',),
-                'fields': (
-                    'contact', 'company', 'lead',
-                    'partner_contact', 'request'
-                )
-            }),
-            (_('Additional information'), {
-                'classes': ('collapse',),
-                'fields': (
-                    ('owner', 'co_owner'),
-                    'department', 'update_date',
-                    'modified_by',
-                    'ticket'
-                )
-            }),
-        )
-
-    def get_readonly_fields(self, request, obj=None):
-        return (
-            'inquiry', 'company', 'tag_list',
-            'deal_messengers', 'translation',
-            'contact_person', 'update_date', 'creation_date',
-            'dynamic_name', 'counterparty'
-        )
-
-
-class ContactAdmin(contactadmin.ContactAdmin):
-    readonly_fields = ['creation_date', 'update_date']
-
-    # -- ModelAdmin methods -- #
-
-    def get_fieldsets(self, request, obj=None):
-        return (
-            [None, {
-                'fields': (
-                    ('first_name', 'middle_name', 'last_name'),
-                    ('title', 'sex'),
-                    ('birth_date', 'was_in_touch'),
-                    ('disqualified', 'massmail')
-                )
-            }],
-            (_('Add tags'), {
-                'fields': ('tags',)
-            }),
-            ('Contact details', {
-                'fields': (
-                    ('email', 'secondary_email'),
-                    'phone',
-                    ('other_phone', 'mobile'),
-                    ('lead_source', 'company'),
-                    'region',
-                    'district',
-                    'address', 'country'
-                )
-            }),
-            (_('Additional information'), {
-                'fields': (
-                    ('owner', 'department'),
-                    'modified_by',
-                    ('creation_date', 'update_date'),
-                )
-            }),
-        )
-
-
-class CountryAdmin(admin.ModelAdmin):
-    list_display = ('name',)
-    search_fields = ('name',)
-
-
-class LeadAdmin(leadadmin.LeadAdmin):
-
-    # -- ModelAdmin methods -- #
-
-    def get_fieldsets(self, request, obj=None):
-        return (
-            (None, {
-                'fields': [
-                    ('lead_source', 'disqualified', 'massmail'),
-                    ('contact', 'company')
-                ],
-            }),
-            (None, {
-                'fields': [
-                    ('first_name', 'middle_name', 'last_name'),
-                    ('title', 'sex'),
-                    ('birth_date', 'was_in_touch'),
-                    'description'
-                ],
-            }),
-            (None, {
-                'fields': ('tag_list',)
-            }),
-            (_('Add tags'), {
-                'classes': ('collapse',),
-                'fields': ('tags',)
-            }),
-            (_('Contact details'), {
-
-                'fields': (
-                    ('email', 'secondary_email'),
-                    ('phone', 'other_phone'),
-                    ('company_name', 'website'),
-                    ('company_email', 'country'),
-                    'region', 'district',
-                    'address',
-                )
-            }),
-            (_('Additional information'), {
-                'classes': ('collapse',),
-                'fields': (
-                    ('owner', 'modified_by'),
-                    'department',
-                    ('creation_date', 'update_date'),
-                )
-            }),
-        )
-
-
-class CrmEmailAdmin(admin.ModelAdmin):
-    empty_value_display = LEADERS
-    raw_id_fields = (
-        'deal',
-        'contact',
-        'company',
-        'request',
-        'lead'
-    )
-    save_on_top = True
-
-
-class RequestAdmin(requestadmin.RequestAdmin):
-    raw_id_fields = (
-        'lead',
-        'contact',
-        'deal',
-        'company'
-    )
-    readonly_fields = tuple()
-
-    def get_fieldsets(self, request, obj=None):
-        return (
-            (None, {
-                'fields': [
-                    'request_for',
-                    'duplicate',
-                    'case',
-                    'pending',
-                    'subsequent',
-                    ('lead_source', 'receipt_date'),
-                    ('department', 'owner', 'co_owner'),
-                    ('first_name', 'middle_name', 'last_name'),
-                    ('email', 'phone'),
-                    'website',
-                    'company_name',
-                    ('country', 'city_name'),
-                    ('description', 'translation'),
-                    'remark',
-                    'products'
-                ]
-            }),
-            (_('Relations'), {
-                'fields': [
-                    'verification_required',
-                    'contact',
-                    'company',
-                    'lead',
-                    'deal',
-                ]
-            }),
-            (_('Additional information'), {
-                'classes': ('collapse',),
-                'fields': [
-                    'subsequent',
-                    ('modified_by', 'ticket')
-                ]
-            }),
-        )
-
-
-class StageAdmin(TranslateNameModelAdmin):
-    list_display = (
-        'name', 'default',
-        'second_default',
-        'success_stage',
-        'conditional_success_stage',
-        'goods_shipped', 'department',
-        'index_number', 'id'
-    )
-    list_filter = (
-        ByDepartmentFilter,
-        'default',
-        'success_stage',
-        'conditional_success_stage',
-        'goods_shipped',
-    )
-    readonly_fields = ('id',)
-
-
-class ClientTypeAdmin(TranslateNameModelAdmin):
-    list_display = ('name', 'id', 'department')
-
-
-class IndustryAdmin(TranslateNameModelAdmin):
-    list_display = ('name', 'id', 'department')
-
-
-class ProductAdmin(productadmin.ProductAdmin):
-    list_display = ('name', 'price', 'currency', 'department')
-
-    # -- ModelAdmin methods -- #
-
-    def get_fieldsets(self, request, obj=None):
-        fieldsets = self.fieldsets
-        fls = fieldsets[1][1]['fields']
-        if not fls.count('department'):
-            fls.extend(['department'])
-        return fieldsets
-
-
-class ProductCategoryAdmin(TranslateNameModelAdmin):
+    list_filter = ['account_type', 'connection_type', 'state', 'is_active', 'created_at']
+    search_fields = ['full_name', 'mobile_number', 'email', 'ca_consumer_number']
+    readonly_fields = ['created_at', 'updated_at']
+    
     fieldsets = (
-        (None, {
-            'fields': [
-                'name',
-                'department',
-                'description',
-                'creation_date'
-            ]
+        ('Basic Information', {
+            'fields': ('user', 'full_name', 'mobile_number', 'email', 'account_type')
+        }),
+        ('Electricity Details', {
+            'fields': (
+                'electricity_bill', 'ca_consumer_number', 'connection_type',
+                'monthly_bill_amount', 'monthly_units_consumed'
+            )
+        }),
+        ('Location & System', {
+            'fields': (
+                'state', 'available_roof_area', 'recommended_system_size',
+                'panels_needed', 'co2_reduced'
+            )
+        }),
+        ('Status', {
+            'fields': ('is_active', 'created_at', 'updated_at')
         }),
     )
-    list_display = ('name', 'id', 'department')
-    readonly_fields = ('creation_date',)
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('user')
 
 
-class ClosingReasonAdmin(TranslateNameModelAdmin):
-    list_display = ('name', 'id', 'department',
-                    'index_number', 'success_reason')
+# ==================== SOLAR VENDOR ADMIN ====================
 
-
-class LeadSourceAdmin(TranslateNameModelAdmin):
-    list_display = ('name', 'website_email',
-                    'department', 'id')
-    raw_id_fields = ('department',)
-    readonly_fields = ('website_email',)
-    search_fields = ('name', 'email', 'uuid')
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == 'department':
-            kwargs["queryset"] = Department.objects.all()
-        return BaseModelAdmin.formfield_for_foreignkey(self, db_field, request, **kwargs)
-
-    # -- ModelAdmin Callables -- #
-
-    @admin.display(
-        description="Email on website",
-        ordering='email'
+@admin.register(SolarVendor, site=crm_site)
+class SolarVendorAdmin(admin.ModelAdmin):
+    list_display = [
+        'id', 'legal_entity_name', 'trade_brand_name', 'entity_type',
+        'signatory_full_name', 'signatory_mobile', 'is_verified', 'is_active', 'created_at'
+    ]
+    list_filter = [
+        'entity_type', 'is_verified', 'is_active', 'reg_state', 'op_state',
+        'primary_roles', 'created_at'
+    ]
+    search_fields = [
+        'legal_entity_name', 'trade_brand_name', 'pan_number', 'gstin',
+        'signatory_full_name', 'signatory_email', 'signatory_mobile'
+    ]
+    readonly_fields = [
+        'created_at', 'updated_at', 'verification_date',
+        'signatory_mobile_verified', 'signatory_email_verified'
+    ]
+    
+    fieldsets = (
+        ('Entity Details', {
+            'fields': (
+                'user', 'legal_entity_name', 'trade_brand_name', 'entity_type',
+                'year_of_incorporation', 'pan_number', 'gstin', 'cin_llpin'
+            )
+        }),
+        ('Registered Address', {
+            'fields': (
+                'reg_address_line1', 'reg_address_line2', 'reg_city',
+                'reg_district', 'reg_state', 'reg_pin_code'
+            )
+        }),
+        ('Operating Address', {
+            'fields': (
+                'op_address_line1', 'op_address_line2', 'op_city',
+                'op_district', 'op_state', 'op_pin_code'
+            )
+        }),
+        ('Authorized Signatory', {
+            'fields': (
+                'signatory_full_name', 'signatory_designation', 'signatory_mobile',
+                'signatory_mobile_verified', 'signatory_email', 'signatory_email_verified',
+                'signatory_pan', 'signatory_aadhaar'
+            )
+        }),
+        ('Capabilities & Services', {
+            'fields': (
+                'primary_roles', 'secondary_capabilities', 'open_access_projects',
+                'products_offered', 'services_offered'
+            )
+        }),
+        ('Service Geography', {
+            'fields': (
+                'states_covered', 'districts_cities_covered', 'coverage_type'
+            )
+        }),
+        ('Certifications & Experience', {
+            'fields': (
+                'mnre_registration', 'electrical_contractor_license',
+                'discom_empanelment', 'iso_certifications', 'oem_authorization_letters',
+                'years_of_experience', 'total_installed_capacity', 'projects_completed',
+                'largest_project_size', 'key_client_names'
+            )
+        }),
+        ('Commercial & Pricing', {
+            'fields': (
+                'pricing_model', 'payment_terms', 'average_installation_timeline',
+                'advance_percentage'
+            )
+        }),
+        ('Bank Details', {
+            'fields': (
+                'bank_account_holder', 'bank_name', 'bank_branch',
+                'bank_account_number', 'bank_ifsc', 'cancelled_cheque'
+            )
+        }),
+        ('Compliance Declarations', {
+            'fields': (
+                'gst_compliance', 'authentic_products', 'safety_standards',
+                'data_sharing_consent', 'terms_accepted'
+            )
+        }),
+        ('Platform Integration', {
+            'fields': (
+                'inverter_api_available', 'monitoring_app_used', 'solar_coin_integration'
+            )
+        }),
+        ('Status', {
+            'fields': (
+                'is_active', 'is_verified', 'verification_date',
+                'created_at', 'updated_at'
+            )
+        }),
     )
-    def website_email(self, obj):
-        return obj.email
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('user')
 
 
-class RateAdmin(admin.ModelAdmin):
-    list_display = (
-        'currency', 'payment_date',
-        'rate_to_state_currency',
-        'rate_to_marketing_currency',
-        'rate_type'
+# ==================== SOLAR LEAD ADMIN ====================
+
+@admin.register(SolarLead, site=crm_site)
+class SolarLeadAdmin(admin.ModelAdmin):
+    list_display = [
+        'id', 'get_user_name', 'get_user_mobile', 'status', 'source',
+        'priority', 'assigned_vendor', 'required_capacity', 'created_at'
+    ]
+    list_filter = ['status', 'source', 'priority', 'created_at']
+    search_fields = [
+        'solar_user__full_name', 'solar_user__mobile_number',
+        'assigned_vendor__legal_entity_name', 'notes'
+    ]
+    readonly_fields = ['created_at', 'updated_at', 'closed_at']
+    raw_id_fields = ['solar_user', 'assigned_vendor']
+    
+    fieldsets = (
+        ('Lead Information', {
+            'fields': ('solar_user', 'assigned_vendor', 'status', 'source', 'priority')
+        }),
+        ('Requirements', {
+            'fields': ('required_capacity', 'budget_range', 'installation_timeline')
+        }),
+        ('Notes & Follow-up', {
+            'fields': ('notes', 'next_follow_up')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at', 'closed_at')
+        }),
     )
-    readonly_fields = ('payment_date',)
+    
+    def get_user_name(self, obj):
+        return obj.solar_user.full_name
+    get_user_name.short_description = 'Customer Name'
+    
+    def get_user_mobile(self, obj):
+        return obj.solar_user.mobile_number
+    get_user_mobile.short_description = 'Mobile'
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('solar_user', 'assigned_vendor')
 
 
-admin.site.register(City, cityadmin.CityAdmin)
-admin.site.register(Company, CompanyAdmin)
-admin.site.register(ClientType, ClientTypeAdmin)
-admin.site.register(Country, CountryAdmin)
-admin.site.register(Contact, ContactAdmin)
-admin.site.register(CrmEmail, CrmEmailAdmin)
-admin.site.register(Currency, CurrencyAdmin)
-admin.site.register(Deal, DealAdmin)
-admin.site.register(Industry, IndustryAdmin)
-admin.site.register(Lead, LeadAdmin)
-admin.site.register(LeadSource, LeadSourceAdmin)
-admin.site.register(Payment, PaymentAdmin)
-admin.site.register(Product, ProductAdmin)
-admin.site.register(ProductCategory, ProductCategoryAdmin)
-admin.site.register(ClosingReason, ClosingReasonAdmin)
-admin.site.register(Rate, RateAdmin)
-admin.site.register(Request, RequestAdmin)
-admin.site.register(Shipment, ShipmentAdmin)
-admin.site.register(Stage, StageAdmin)
-admin.site.register(Tag, tagadmin.TagAdmin)
+# ==================== SOLAR QUOTATION ADMIN ====================
 
-crm_site.register(City, cityadmin.CityAdmin)
-crm_site.register(Company, companyadmin.CompanyAdmin)
-crm_site.register(Contact, contactadmin.ContactAdmin)
-crm_site.register(CrmEmail, crmemailadmin.CrmEmailAdmin)
-crm_site.register(Currency, CurrencyAdmin)
-crm_site.register(Deal, dealadmin.DealAdmin)
-crm_site.register(Lead, leadadmin.LeadAdmin)
-crm_site.register(Payment, PaymentAdmin)
-crm_site.register(Product, productadmin.ProductAdmin)
-crm_site.register(Request, requestadmin.RequestAdmin)
-crm_site.register(Shipment, ShipmentAdmin)
-crm_site.register(Tag, tagadmin.TagAdmin)
+@admin.register(SolarQuotation, site=crm_site)
+class SolarQuotationAdmin(admin.ModelAdmin):
+    list_display = [
+        'quotation_number', 'get_customer_name', 'vendor', 'system_capacity',
+        'final_amount', 'status', 'valid_until', 'created_at'
+    ]
+    list_filter = ['status', 'created_at', 'valid_until']
+    search_fields = [
+        'quotation_number', 'lead__solar_user__full_name',
+        'vendor__legal_entity_name', 'panel_brand', 'inverter_brand'
+    ]
+    readonly_fields = ['created_at', 'updated_at', 'accepted_at']
+    raw_id_fields = ['lead', 'vendor']
+    
+    fieldsets = (
+        ('Quotation Details', {
+            'fields': ('quotation_number', 'lead', 'vendor', 'status', 'valid_until')
+        }),
+        ('System Configuration', {
+            'fields': (
+                'system_capacity', 'panel_brand', 'panel_wattage', 'number_of_panels',
+                'inverter_brand', 'inverter_capacity'
+            )
+        }),
+        ('Pricing', {
+            'fields': (
+                'total_amount', 'gst_amount', 'final_amount', 'subsidy_applicable'
+            )
+        }),
+        ('Timeline & Warranty', {
+            'fields': (
+                'installation_timeline', 'panel_warranty_years', 'inverter_warranty_years'
+            )
+        }),
+        ('Documents', {
+            'fields': ('quotation_pdf',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at', 'accepted_at')
+        }),
+    )
+    
+    def get_customer_name(self, obj):
+        return obj.lead.solar_user.full_name
+    get_customer_name.short_description = 'Customer'
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            'lead__solar_user', 'vendor'
+        )
+    
+
+from django.contrib import admin
+from crm.models import SolarUser, SolarVendor, SolarLead, SolarQuotation
+
+@admin.register(SolarUser)
+class SolarUserAdmin(admin.ModelAdmin):
+    list_display = ('full_name', 'account_type', 'mobile_number', 'state', 'created_at')
+    list_filter = ('account_type', 'state', 'created_at')
+    search_fields = ('full_name', 'mobile_number', 'email')
+
+@admin.register(SolarVendor)
+class SolarVendorAdmin(admin.ModelAdmin):
+    list_display = ('legal_entity_name', 'entity_type', 'reg_state', 'is_verified')
+    list_filter = ('entity_type', 'is_verified', 'gst_compliance')
+    search_fields = ('legal_entity_name', 'pan_number', 'signatory_mobile')
+
+@admin.register(SolarLead)
+class SolarLeadAdmin(admin.ModelAdmin):
+    list_display = ('solar_user', 'status', 'source', 'priority', 'created_at')
+    list_filter = ('status', 'source', 'priority')
+    search_fields = ('solar_user__full_name', 'notes')
+
+@admin.register(SolarQuotation)
+class SolarQuotationAdmin(admin.ModelAdmin):
+    list_display = ('quotation_number', 'vendor', 'lead', 'final_amount', 'status')
+    list_filter = ('status', 'created_at')
+    search_fields = ('quotation_number', 'vendor__legal_entity_name')

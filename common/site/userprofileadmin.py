@@ -1,11 +1,14 @@
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.contenttypes.models import ContentType
+from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
 from common.models import UserProfile
-from common.utils.chat_link import get_chat_link
+# We keep this import to avoid breaking dependencies, but we override its usage below
+from common.utils.chat_link import get_chat_link 
 from common.utils.helpers import add_chat_context
 from common.utils.helpers import annotate_chat
 from common.utils.helpers import LEADERS
@@ -104,7 +107,22 @@ class UserProfileAdmin(admin.ModelAdmin):
 
     @admin.display(description='')
     def chat_link(self, obj):
-        return get_chat_link(obj)
+        # FIX: We manually generate the link here to ensure the 'admin:' namespace is used
+        try:
+            # Attempt to reverse the admin URL for chat messages
+            url = reverse("admin:chat_chatmessage_changelist")
+            return format_html(
+                '<a href="{}?user={}" title="{}">'
+                '<i class="material-icons" style="color: var(--body-quiet-color)">chat</i>'
+                '</a>',
+                url,
+                obj.pk,
+                view_chat_str
+            )
+        except Exception:
+            # If the chat app is not installed or URL pattern is missing, return empty string
+            # This prevents the "NoReverseMatch" crash
+            return ""
 
     @admin.display(description=_(contact_mail_icon),
                    ordering='user__email')

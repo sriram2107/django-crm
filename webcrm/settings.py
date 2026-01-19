@@ -27,19 +27,19 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 DATABASES = {
     'default': {
         # for SQLite3
-        'ENGINE': 'django.db.backends.sqlite3',
+        # 'ENGINE': 'django.db.backends.sqlite3',
 
         # for MySQl
-        #'ENGINE': 'django.db.backends.mysql',
-        #'PORT': '3306',
+        'ENGINE': 'django.db.backends.mysql',
+        'PORT': '3306',
 
         # for PostgreSQL
         # "ENGINE": "django.db.backends.postgresql",
         # 'PORT': '5432',
 
-        'NAME': 'crm_db',
-        'USER': 'crm_user',
-        'PASSWORD': 'crmpass',
+        'NAME': 'terrarex_energy_db',
+        'USER': 'root',
+        'PASSWORD': 'Sri@18113',
         'HOST': 'localhost',
     }
 }
@@ -118,6 +118,12 @@ INSTALLED_APPS = [
     'voip',
     'common.apps.CommonConfig',
     'settings',
+    'rest_framework',
+    'corsheaders',
+    'drf_spectacular',
+    'rest_framework_simplejwt',
+    'django_filters',
+    'multiselectfield',
     'quality'
 ]
 
@@ -131,6 +137,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'common.utils.admin_redirect_middleware.AdminRedirectMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+    # 'django.middleware.security.SecurityMiddleware',
     'common.utils.usermiddleware.UserMiddleware'
 ]
 
@@ -242,8 +250,26 @@ MODEL_ON_INDEX_PAGE = {
         'app_model_list': [
             'PublicEmailDomain', 'StopPhrase'
         ]
-    }
+    },
+    'crm': {
+        'app_model_list': [
+            'Company',
+            'Contact',
+            'Deal',
+            'Request',
+            'CrmEmail',
+            # ... existing models ...
+            
+            # ADD THESE LINES:
+            'SolarUser',
+            'SolarVendor',
+            'SolarLead',
+            'SolarQuotation',
+        ]
+    },
+    # ... other apps ...
 }
+
 
 # Country VAT value
 VAT = 0    # %
@@ -313,3 +339,54 @@ if TESTING:
     SECURE_SSL_REDIRECT = False
     LANGUAGE_CODE = 'en'
     LANGUAGES = [('en', ''), ('uk', '')]
+
+# File upload settings
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# Maximum file upload size (for electricity bills, documents)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
+
+CORS_ALLOW_ALL_ORIGINS = True
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+    'DEFAULT_PARSER_CLASSES': [
+        'rest_framework.parsers.JSONParser',
+        'rest_framework.parsers.FormParser',
+        'rest_framework.parsers.MultiPartParser',
+    ],
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Solar CRM API',
+    'DESCRIPTION': 'API for Vendors, Solar Users, and Documents',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}
+
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+}
+
+# CORS Settings - REPLACE WITH YOUR FRONTEND URL
+CORS_ALLOWED_ORIGINS = [
+    "https://terrarexenergy.vercel.app",  # Your frontend URL
+]

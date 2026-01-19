@@ -5,6 +5,11 @@ from crm.site.crmadminsite import crm_site
 from django.urls import path, include
 from django.views.generic.detail import DetailView
 
+# --- API & Documentation Imports ---
+from rest_framework.routers import DefaultRouter
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+# --- Import Standard CRM Views ---
 from common.views.export_objects import export_objects_view
 from crm.views.create_email import create_email
 from crm.views.add_request import add_request
@@ -17,10 +22,40 @@ from crm.views.got_massmails import got_leads_massmails
 from crm.views.view_original_email import view_original_email
 from crm.views.change_owner_companies import change_owner_companies
 
+# --- Import New API Views ---
+from crm.views import (
+    VendorViewSet, 
+    SolarUserViewSet,
+    # Commented out - these ViewSets don't exist yet
+    # StateViewSet, RoleViewSet,
+    # CapabilityViewSet, ProductTypeViewSet, ServiceViewSet, VendorDocumentViewSet
+)
+
+# ---------------------------------------------------------
+# CRITICAL FIX: This namespace is required for the old dashboard
+# ---------------------------------------------------------
+app_name = 'site'
+
+# ---------------------------------------------------------
+# API Router Configuration
+# ---------------------------------------------------------
+router = DefaultRouter()
+router.register(r'vendors', VendorViewSet)
+router.register(r'solar-users', SolarUserViewSet)
+# Commented out - these routes don't have ViewSets yet
+# router.register(r'documents', VendorDocumentViewSet)
+# router.register(r'states', StateViewSet)
+# router.register(r'roles', RoleViewSet)
+# router.register(r'capabilities', CapabilityViewSet)
+# router.register(r'products', ProductTypeViewSet)
+# router.register(r'services', ServiceViewSet)
+
 
 urlpatterns = [
+    # 1. Main Dashboard (Legacy CRM)
     path('', crm_site.urls),
 
+    # 2. Standard CRM Features & Utilities
     path(
         'delete-duplicate/<int:content_type_id>/<int:object_id>/',
         login_required(DeleteDuplicateObject.as_view()),
@@ -85,10 +120,19 @@ urlpatterns = [
         staff_member_required(view_original_email),
         name='view_original_email_uid'
     ),
+    
+    # Include Massmail URLs
     path('', include('massmail.urls')),
+    
     path(
         'download-original-email/<int:object_id>/',
         staff_member_required(download_original_email),
         name='download_original_email'
     ),
+
+    # 3. New API & Documentation Endpoints
+    path('api/', include(router.urls)),
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    # Note: We use 'site:schema' because we are inside the 'site' namespace
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='site:schema'), name='swagger-ui'),
 ]

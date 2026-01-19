@@ -36,3 +36,18 @@ class CrmConfig(AppConfig):
 
     def import_emails(self, user):
         self.im.send(user)
+
+
+# crm/apps.py
+from django.apps import AppConfig
+
+class CrmConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'crm'
+    
+    def ready(self):
+        # Import solar admin to register models
+        # try:
+        #     # import crm.solar_admin
+        # except ImportError:
+        pass

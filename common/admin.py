@@ -212,14 +212,25 @@ class FileInline(GenericStackedInline):
 
 
 class UserProfileAdmin(userprofileadmin.UserProfileAdmin):
-    fields = ('user', 'pbx_number', 'utc_timezone', 'activate_timezone')
+    """
+    Extended UserProfile admin with additional fields
+    """
+    fields = ('user', 'pbx_number', 'utc_timezone', 'activate_timezone', 
+              'is_manager', 'language_code')
 
     # -- ModelAdmin methods -- #
 
     def get_list_display(self, request):
         list_display = super().get_list_display(request)
-        list_display.extend(('staff', 'superuser'))
+        list_display.extend(('staff', 'superuser', 'is_manager'))
         return list_display
+    
+    def get_list_filter(self, request):
+        """Add manager filter"""
+        list_filter = super().get_list_filter(request)
+        if 'is_manager' not in list_filter:
+            list_filter = list(list_filter) + ['is_manager']
+        return list_filter
 
     # -- ModelAdmin Callables -- #
 
@@ -236,11 +247,21 @@ class UserProfileAdmin(userprofileadmin.UserProfileAdmin):
         return obj.user.is_superuser
 
 
+# Register with CRM site (custom admin site)
 crm_site.register(Reminder, reminderadmin.ReminderAdmin)
 crm_site.register(UserProfile, userprofileadmin.UserProfileAdmin)
 
+# Register with default admin site
 admin.site.register(Department, DepartmentAdmin)
 admin.site.register(admin.models.LogEntry, LogEntryAdmin)
 admin.site.register(Reminder, ReminderAdmin)
 admin.site.register(TheFile, TheFileAdmin)
+
+# Ensure UserProfile is registered with default admin site
+# Unregister first if already registered to avoid conflicts
+if admin.site.is_registered(UserProfile):
+    admin.site.unregister(UserProfile)
 admin.site.register(UserProfile, UserProfileAdmin)
+
+# Add 'admin:' before the name
+# url = reverse("admin:chat_chatmessage_changelist", args=[...])

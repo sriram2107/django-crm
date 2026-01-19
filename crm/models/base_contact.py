@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from common.utils.helpers import get_today
 from common.utils.helpers import token_default
 from massmail.models import MassContact
-
+# from .solar_models import *
 
 class BaseContact(models.Model):
     class Meta:

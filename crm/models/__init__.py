@@ -17,3 +17,14 @@ from crm.models.tag import Tag
 from crm.models.product import Product
 from crm.models.output import Output
 from crm.models.output import Shipment
+
+# Import solar models
+from crm.solar_models import (
+    SolarUser,
+    SolarVendor,
+    SolarLead,
+    SolarQuotation,
+)
+
+# Create aliases for backward compatibility
+Vendor = SolarVendor

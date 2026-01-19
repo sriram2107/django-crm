@@ -104,3 +104,13 @@ class CrmAdminSite(BaseSite):
 
 crm_site = CrmAdminSite(name='site')
 crm_site.disable_action('delete_selected')
+
+# In crm/site/crmadminsite.py
+from django.contrib.admin import AdminSite
+
+class CRMAdminSite(AdminSite):
+    site_header = "CRM Administration"
+    site_title = "CRM Admin"
+    index_title = "Welcome to CRM Administration"
+
+crm_site = CRMAdminSite(name='site')
