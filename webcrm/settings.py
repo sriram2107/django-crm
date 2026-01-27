@@ -1,7 +1,12 @@
+import os
 import sys
 from pathlib import Path
-from datetime import datetime as dt
+from datetime import datetime as dt, timedelta
 from django.utils.translation import gettext_lazy as _
+
+# Load environment variables for production
+from dotenv import load_dotenv
+load_dotenv()
 
 from crm.settings import *          # NOQA
 from common.settings import *       # NOQA
@@ -15,36 +20,51 @@ from .datetime_settings import *    # NOQA
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# To get new value of key use code:
-# from django.core.management.utils import get_random_secret_key
-# print(get_random_secret_key())
-SECRET_KEY = 'j1c=6$s-dh#$ywt@(q4cm=j&0c*!0x!e-qm6k1%yoliec(15tn'
+SECRET_KEY = os.environ.get('SECRET_KEY', 'j1c=6$s-dh#$ywt@(q4cm=j&0c*!0x!e-qm6k1%yoliec(15tn')
 
-# Add your hosts to the list.
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-# Database
-DATABASES = {
-    'default': {
-        # for SQLite3
-        # 'ENGINE': 'django.db.backends.sqlite3',
+# ============================================================================
+# ALLOWED_HOSTS - Updated for Railway
+# ============================================================================
+ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
-        # for MySQl
-        'ENGINE': 'django.db.backends.mysql',
-        'PORT': '3306',
+# Automatically add Railway domains in production
+if not DEBUG:
+    ALLOWED_HOSTS.extend([
+        '.railway.app',  # Allows all Railway subdomains
+        'terrarexenergy-production.up.railway.app',
+    ])
 
-        # for PostgreSQL
-        # "ENGINE": "django.db.backends.postgresql",
-        # 'PORT': '5432',
+# Remove empty strings from ALLOWED_HOSTS
+ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
 
-        'NAME': 'terrarex_energy_db',
-        'USER': 'root',
-        'PASSWORD': 'Sri@18113',
-        'HOST': 'localhost',
+# Database configuration
+if 'DATABASE_URL' in os.environ:
+    # Production - Railway PostgreSQL
+    import dj_database_url
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=os.environ.get('DATABASE_URL'),
+            conn_max_age=600,
+            conn_health_checks=True,
+        )
     }
-}
+else:
+    # Local Development - MySQL
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.mysql',
+            'PORT': '3306',
+            'NAME': 'terrarex_energy_db',
+            'USER': 'root',
+            'PASSWORD': 'Sri@18113',
+            'HOST': 'localhost',
+        }
+    }
 
-EMAIL_HOST = '<specify host>'   # 'smtp.example.com'
+EMAIL_HOST = '<specify host>'
 EMAIL_HOST_PASSWORD = '<specify password>'
 EMAIL_HOST_USER = 'crm@example.com'
 EMAIL_PORT = 587
@@ -54,10 +74,7 @@ EMAIL_USE_TLS = True
 SERVER_EMAIL = 'test@example.com'
 DEFAULT_FROM_EMAIL = 'test@example.com'
 
-ADMINS = [("<Admin1>", "<admin1_box@example.com>")]   # specify admin
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+ADMINS = [("<Admin1>", "<admin1_box@example.com>")]
 
 FORMS_URLFIELD_ASSUME_HTTPS = True
 
@@ -79,7 +96,7 @@ LANGUAGES = [
     ('ko', 'Korean'),
     ('nl', 'Nederlands'),
     ('pl', 'Polish'),
-    ('pt-br', 'Portuguese'),    # pt_BR
+    ('pt-br', 'Portuguese'),
     ('ro', 'Romanian'),
     ('ru', 'Russian'),
     ('tr', 'Turkish'),
@@ -88,10 +105,9 @@ LANGUAGES = [
     ('zh-hans', 'Chinese'),
 ]
 
-TIME_ZONE = 'UTC'   # specify your time zone
+TIME_ZONE = 'Asia/Kolkata'  # Changed to India timezone
 
 USE_I18N = True
-
 USE_TZ = True
 
 LOCALE_PATHS = [
@@ -129,7 +145,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # Add WhiteNoise for static files
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # Moved CORS to top
     'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -137,8 +155,6 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'common.utils.admin_redirect_middleware.AdminRedirectMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
-    # 'django.middleware.security.SecurityMiddleware',
     'common.utils.usermiddleware.UserMiddleware'
 ]
 
@@ -185,42 +201,48 @@ STATIC_ROOT = BASE_DIR / 'static'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# WhiteNoise static files configuration
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
 FIXTURE_DIRS = ['tests/fixtures']
 
 MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'
 
 SITE_ID = 1
 
-SECURE_HSTS_SECONDS = 0  # set to 31536000 for the production server
-# Set all the following to True for the production server
-SECURE_HSTS_INCLUDE_SUBDOMAINS = False
-SECURE_SSL_REDIRECT = False
-SESSION_COOKIE_SECURE = False
-CSRF_COOKIE_SECURE = False
-SECURE_HSTS_PRELOAD = False
+# Security settings for production
+if not DEBUG:
+    SECURE_HSTS_SECONDS = 31536000  # 1 year
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_PRELOAD = True
+else:
+    SECURE_HSTS_SECONDS = 0
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_SSL_REDIRECT = False
+    SESSION_COOKIE_SECURE = False
+    CSRF_COOKIE_SECURE = False
+    SECURE_HSTS_PRELOAD = False
+
 X_FRAME_OPTIONS = "SAMEORIGIN"
 
 # ---- CRM settings ---- #
 
-# For more security, replace the url prefixes
-# with your own unique value.
 SECRET_CRM_PREFIX = '123/'
 SECRET_ADMIN_PREFIX = '456-admin/'
 SECRET_LOGIN_PREFIX = '789-login/'
 
-# Specify ip of host to avoid importing emails sent by CRM
 CRM_IP = "127.0.0.1"
-
 CRM_REPLY_TO = ["'Do not reply' <crm@example.com>"]
-
-# List of addresses to which users are not allowed to send mail.
 NOT_ALLOWED_EMAILS = []
 
-# List of applications on the main page and in the left sidebar.
 APP_ON_INDEX_PAGE = [
     'tasks', 'crm', 'analytics',
     'massmail', 'common', 'settings'
 ]
+
 MODEL_ON_INDEX_PAGE = {
     'tasks': {
         'app_model_list': ['Task', 'Memo']
@@ -228,7 +250,9 @@ MODEL_ON_INDEX_PAGE = {
     'crm': {
         'app_model_list': [
             'Request', 'Deal', 'Lead', 'Company',
-            'CrmEmail', 'Payment', 'Shipment'
+            'CrmEmail', 'Payment', 'Shipment',
+            # Solar Platform Models
+            'SolarUser', 'SolarVendor', 'SolarLead', 'SolarQuotation'
         ]
     },
     'analytics': {
@@ -251,31 +275,11 @@ MODEL_ON_INDEX_PAGE = {
             'PublicEmailDomain', 'StopPhrase'
         ]
     },
-    'crm': {
-        'app_model_list': [
-            'Company',
-            'Contact',
-            'Deal',
-            'Request',
-            'CrmEmail',
-            # ... existing models ...
-            
-            # ADD THESE LINES:
-            'SolarUser',
-            'SolarVendor',
-            'SolarLead',
-            'SolarQuotation',
-        ]
-    },
-    # ... other apps ...
 }
 
+VAT = 0
 
-# Country VAT value
-VAT = 0    # %
-
-# 2-Step Verification Credentials for Google Accounts.
-#  OAuth 2.0
+# OAuth 2.0
 CLIENT_ID = ''
 CLIENT_SECRET = ''
 OAUTH2_DATA = {
@@ -286,53 +290,43 @@ OAUTH2_DATA = {
         'token_command': 'o/oauth2/token',
     }
 }
-# Hardcoded dummy redirect URI for non-web apps.
 REDIRECT_URI = ''
 
-# Credentials for Google reCAPTCHA.
+# Google reCAPTCHA
 GOOGLE_RECAPTCHA_SITE_KEY = ''
 GOOGLE_RECAPTCHA_SECRET_KEY = ''
 
 GEOIP = False
 GEOIP_PATH = MEDIA_ROOT / 'geodb'
 
-# For user profile list
 SHOW_USER_CURRENT_TIME_ZONE = False
-
 NO_NAME_STR = _('Untitled')
 
-# For automated getting currency exchange rate
 LOAD_EXCHANGE_RATE = False
 LOADING_EXCHANGE_RATE_TIME = "6:30"
-LOAD_RATE_BACKEND = ""  # "crm.backends.<specify_backend>.<specify_class>"
+LOAD_RATE_BACKEND = ""
 
-# Ability to mark payments through a representation
 MARK_PAYMENTS_THROUGH_REP = False
 
 # Site headers
-SITE_TITLE = 'CRM'
-ADMIN_HEADER = "ADMIN"
-ADMIN_TITLE = "CRM Admin"
+SITE_TITLE = 'TerraRex Energy CRM'
+ADMIN_HEADER = "TerraRex Energy Admin"
+ADMIN_TITLE = "TerraRex Energy CRM"
 INDEX_TITLE = _('Main Menu')
 
-# Allow mailing
 MAILING = True
 
-# Name prefixes to be processed in full names. Rewrite or supplement if necessary.
 NAME_PREFIXES = [
     "Mr.", "Mrs.", "Ms.", "Miss", "Mx.", "Dr.", "Prof.", "Eng.", "Md.",
     "PhD", "Ph.D.", "Rev.", "Fr.", "Sr.", "Sra.", "Sir", "Lady", "Hon.",
     "Capt.", "Col.", "Lt.", "Maj.", "Gen.", "Judge", "Mister", "Mme.", "Mlle."
 ]
 
-# Using external help pages or built-in help (deprecated).
 WEB_HELP = True
 
-# This is copyright information. Please don't change it!
-COPYRIGHT_STRING = f"Django-CRM. Copyright (c) {dt.now().year}"
-PROJECT_NAME = "Django-CRM"
-PROJECT_SITE = "https://djangocrm.github.io/info/"
-
+COPYRIGHT_STRING = f"TerraRex Energy Solar Platform. Copyright (c) {dt.now().year}"
+PROJECT_NAME = "TerraRex Energy"
+PROJECT_SITE = "https://terrarexenergy.com/"
 
 TESTING = sys.argv[1:2] == ['test']
 if TESTING:
@@ -341,52 +335,279 @@ if TESTING:
     LANGUAGES = [('en', ''), ('uk', '')]
 
 # File upload settings
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
-
-# Maximum file upload size (for electricity bills, documents)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
 
-CORS_ALLOW_ALL_ORIGINS = True
+# ============================================================================
+# REST FRAMEWORK & API SETTINGS
+# ============================================================================
 
 REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 20,
+    'PAGE_SIZE': 100,
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ],
-    'DEFAULT_PARSER_CLASSES': [
-        'rest_framework.parsers.JSONParser',
-        'rest_framework.parsers.FormParser',
-        'rest_framework.parsers.MultiPartParser',
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
     ],
 }
 
-SPECTACULAR_SETTINGS = {
-    'TITLE': 'Solar CRM API',
-    'DESCRIPTION': 'API for Vendors, Solar Users, and Documents',
-    'VERSION': '1.0.0',
-    'SERVE_INCLUDE_SCHEMA': False,
-}
-
-from datetime import timedelta
+# ============================================================================
+# JWT SETTINGS
+# ============================================================================
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'ALGORITHM': 'HS256',
+    'SIGNING_KEY': SECRET_KEY,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'AUTH_HEADER_NAME': 'HTTP_AUTHORIZATION',
+    'USER_ID_FIELD': 'id',
+    'USER_ID_CLAIM': 'user_id',
+    'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
+    'TOKEN_TYPE_CLAIM': 'token_type',
 }
 
-# CORS Settings - REPLACE WITH YOUR FRONTEND URL
+# ============================================================================
+# DRF SPECTACULAR SETTINGS (CLEAN - NO DUPLICATE AUTH)
+# ============================================================================
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'TerraRex Energy - Solar Platform API',
+    'DESCRIPTION': '''
+## 🌞 Solar Platform API Documentation
+
+Complete REST API for managing solar users, vendors, leads, and quotations.
+
+### 🔐 Authentication
+
+This API uses **JWT (JSON Web Token)** authentication.
+
+**How to authenticate:**
+
+1. **Register** via `/api/v1/auth/register/user/` or `/api/v1/auth/register/vendor/`
+2. **Login** via `/api/v1/auth/login/` to get your access token
+3. Click the **"Authorize"** button below
+4. Enter: `Bearer <your_access_token>`
+5. Click **"Authorize"**
+
+**Example:**
+```
+Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzM...
+```
+
+### 🚀 Quick Start Example
+
+```python
+# 1. Register a new user
+POST /api/v1/auth/register/user/
+{
+  "username": "john_solar",
+  "email": "john@example.com",
+  "password": "SecurePass123",
+  "confirm_password": "SecurePass123"
+}
+
+# 2. Login to get tokens
+POST /api/v1/auth/login/
+{
+  "username": "john_solar",
+  "password": "SecurePass123"
+}
+
+# Response:
+{
+  "access": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+  "refresh": "eyJ0eXAiOiJKV1QiLCJhbGc..."
+}
+
+# 3. Use the access token in all authenticated requests
+GET /api/v1/users/me/
+Headers: 
+  Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGc...
+```
+
+### 🔄 Token Refresh
+
+Access tokens expire after 1 hour. Use the refresh endpoint:
+
+```python
+POST /api/v1/auth/refresh/
+{
+  "refresh": "your_refresh_token_here"
+}
+```
+
+### 📚 API Features
+
+- ✅ User & Vendor Registration
+- ✅ JWT Authentication
+- ✅ Solar User Management
+- ✅ Vendor Management
+- ✅ Lead Tracking
+- ✅ Quotation Generation
+- ✅ Filtering & Search
+- ✅ Pagination Support
+    ''',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SCHEMA_PATH_PREFIX': '/api/v1',
+    
+    # ===== CLEAN SECURITY CONFIGURATION (NO DUPLICATES) =====
+    'APPEND_COMPONENTS': {
+        'securitySchemes': {
+            'Bearer': {
+                'type': 'http',
+                'scheme': 'bearer',
+                'bearerFormat': 'JWT',
+                'description': 'Enter your JWT token obtained from /api/v1/auth/login/'
+            },
+            'cookieAuth': {
+                'type': 'apiKey',
+                'in': 'cookie',
+                'name': 'sessionid',
+                'description': 'Session authentication for browsing API in browser'
+            }
+        }
+    },
+    
+    # Only specify Bearer and cookieAuth - NO jwtAuth
+    'SECURITY': [
+        {'Bearer': []},
+        {'cookieAuth': []},
+    ],
+    
+    # API Organization Tags
+    'TAGS': [
+        {'name': 'Authentication', 'description': 'User authentication and registration'},
+        {'name': 'Solar Users', 'description': 'Solar customer management'},
+        {'name': 'Vendors', 'description': 'Solar vendor management'},
+        {'name': 'Leads', 'description': 'Lead tracking and management'},
+        {'name': 'Quotations', 'description': 'Quotation creation and management'},
+        {'name': 'Utilities', 'description': 'Helper endpoints'},
+    ],
+    
+    # UI Customization
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True,
+        'persistAuthorization': True,
+        'displayOperationId': False,
+        'filter': True,
+        'docExpansion': 'list',
+        'defaultModelsExpandDepth': 3,
+        'defaultModelExpandDepth': 3,
+        'tagsSorter': 'alpha',
+        'operationsSorter': 'alpha',
+    },
+    
+    # Schema customization
+    'PREPROCESSING_HOOKS': [],
+    'POSTPROCESSING_HOOKS': [
+        'webcrm.spectacular_hooks.remove_duplicate_jwt_auth',
+    ],
+    'ENUM_NAME_OVERRIDES': {},
+    'ENUM_ADD_EXPLICIT_BLANK_NULL_CHOICE': True,
+}
+
+# ============================================================================
+# CORS SETTINGS - Updated for Production
+# ============================================================================
+
+CORS_ALLOW_ALL_ORIGINS = False  # Security best practice
+
+# Base CORS allowed origins
 CORS_ALLOWED_ORIGINS = [
-    "https://terrarexenergy.vercel.app",  # Your frontend URL
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://localhost:8080",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:8080",
+    "https://terrarexenergy.vercel.app",  # Your production frontend
 ]
+
+# Add custom origins from environment variable
+custom_origins = os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')
+for origin in custom_origins:
+    if origin.strip():
+        CORS_ALLOWED_ORIGINS.append(origin.strip())
+
+# Remove duplicates and empty strings
+CORS_ALLOWED_ORIGINS = list(set([origin for origin in CORS_ALLOWED_ORIGINS if origin]))
+
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_METHODS = [
+    'DELETE',
+    'GET',
+    'OPTIONS',
+    'PATCH',
+    'POST',
+    'PUT',
+]
+
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
+
+# ============================================================================
+# CSRF SETTINGS - Updated for Production
+# ============================================================================
+
+# Base CSRF trusted origins
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'http://localhost:8080',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:8080',
+    'https://terrarexenergy.vercel.app',  # Your production frontend
+    'https://terrarexenergy-production.up.railway.app',  # Your Railway backend
+]
+
+# Add Railway domains automatically
+if not DEBUG:
+    CSRF_TRUSTED_ORIGINS.extend([
+        'https://*.railway.app',
+    ])
+
+# Add custom origins from environment variable
+custom_csrf_origins = os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+for origin in custom_csrf_origins:
+    if origin.strip():
+        CSRF_TRUSTED_ORIGINS.append(origin.strip())
+
+# Remove duplicates and empty strings
+CSRF_TRUSTED_ORIGINS = list(set([origin for origin in CSRF_TRUSTED_ORIGINS if origin]))
+
+# ============================================================================
+# DEFAULT AUTO FIELD
+# ============================================================================
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
