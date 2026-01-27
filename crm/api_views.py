@@ -1,529 +1,467 @@
-from rest_framework import viewsets, status, permissions
+"""
+API Views for Solar Platform
+Provides REST API endpoints for Solar Users, Vendors, Leads, and Quotations
+"""
+
+from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
-from django.contrib.auth import get_user_model
-from django.shortcuts import get_object_or_404
+from rest_framework_simplejwt.tokens import RefreshToken
+from django.contrib.auth import authenticate
+from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema, extend_schema_view
+
 from .solar_models import SolarUser, SolarVendor, SolarLead, SolarQuotation
 from .serializers import (
-    UserRegistrationSerializer, SolarUserSerializer, SolarUserCreateSerializer,
-    SolarVendorSerializer, SolarVendorCreateSerializer,
-    SolarLeadSerializer, SolarLeadCreateSerializer,
-    SolarQuotationSerializer, ChoicesSerializer
+    SolarUserSerializer,
+    SolarVendorSerializer,
+    SolarLeadSerializer,
+    SolarQuotationSerializer,
+    UserRegistrationSerializer,
+    VendorRegistrationSerializer,
 )
-
-User = get_user_model()
 
 
 # ==================== AUTHENTICATION VIEWS ====================
 
+@extend_schema(tags=['Authentication'])
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user(request):
     """
-    Register a new solar user
-    POST /api/users/register/
+    Register a new solar user/customer
+    
+    Creates a new user account and associated solar user profile.
+    Returns JWT tokens for immediate authentication.
     """
-    serializer = SolarUserCreateSerializer(data=request.data)
+    serializer = UserRegistrationSerializer(data=request.data)
     if serializer.is_valid():
-        solar_user = serializer.save()
+        user = serializer.save()
+        refresh = RefreshToken.for_user(user)
         return Response({
             'message': 'User registered successfully',
-            'user_id': solar_user.id,
-            'username': solar_user.user.username
+            'user_id': user.id,
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
         }, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(tags=['Authentication'])
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_vendor(request):
     """
     Register a new solar vendor
-    POST /api/vendors/register/
+    
+    Creates a new vendor account and associated vendor profile.
+    Returns JWT tokens for immediate authentication.
     """
-    serializer = SolarVendorCreateSerializer(data=request.data)
+    serializer = VendorRegistrationSerializer(data=request.data)
     if serializer.is_valid():
-        vendor = serializer.save()
+        user = serializer.save()
+        refresh = RefreshToken.for_user(user)
         return Response({
             'message': 'Vendor registered successfully',
-            'vendor_id': vendor.id,
-            'username': vendor.user.username
+            'vendor_id': user.id,
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
         }, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-# ==================== SOLAR USER VIEWS ====================
+@extend_schema(tags=['Authentication'])
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def login_view(request):
+    """
+    Login and get JWT tokens
+    
+    Authenticates user and returns access and refresh tokens.
+    Also returns user type (solar_user or vendor).
+    """
+    username = request.data.get('username')
+    password = request.data.get('password')
+    
+    user = authenticate(username=username, password=password)
+    if user:
+        refresh = RefreshToken.for_user(user)
+        
+        # Determine user type
+        user_type = None
+        if hasattr(user, 'solaruser'):
+            user_type = 'solar_user'
+        elif hasattr(user, 'solarvendor'):
+            user_type = 'vendor'
+        
+        return Response({
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
+            'user_id': user.id,
+            'username': user.username,
+            'user_type': user_type,
+        })
+    return Response(
+        {'error': 'Invalid credentials'}, 
+        status=status.HTTP_401_UNAUTHORIZED
+    )
 
+
+@extend_schema(tags=['Authentication'])
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def logout_view(request):
+    """
+    Logout current user
+    
+    Client should discard the JWT tokens after logout.
+    """
+    return Response({'message': 'Logged out successfully'})
+
+
+# ==================== SOLAR USER VIEWSET ====================
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=['Solar Users'],
+        summary='List all solar users',
+        description='Get a paginated list of all registered solar users/customers'
+    ),
+    create=extend_schema(
+        tags=['Solar Users'],
+        summary='Create solar user',
+        description='Create a new solar user/customer profile'
+    ),
+    retrieve=extend_schema(
+        tags=['Solar Users'],
+        summary='Get user details',
+        description='Get detailed information about a specific solar user'
+    ),
+    update=extend_schema(
+        tags=['Solar Users'],
+        summary='Update user',
+        description='Update all fields of a solar user'
+    ),
+    partial_update=extend_schema(
+        tags=['Solar Users'],
+        summary='Partial update user',
+        description='Update specific fields of a solar user'
+    ),
+    destroy=extend_schema(
+        tags=['Solar Users'],
+        summary='Delete user',
+        description='Delete a solar user profile'
+    ),
+)
 class SolarUserViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Solar Users
+    ViewSet for managing Solar Users (Customers)
     
-    list: GET /api/users/
-    retrieve: GET /api/users/{id}/
-    create: POST /api/users/
-    update: PUT /api/users/{id}/
-    partial_update: PATCH /api/users/{id}/
-    destroy: DELETE /api/users/{id}/
+    Provides CRUD operations for solar users/customers who are interested
+    in solar installations. Supports filtering, searching, and ordering.
     """
-    queryset = SolarUser.objects.all().select_related('user')
+    queryset = SolarUser.objects.select_related('user').all()
     serializer_class = SolarUserSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['state', 'account_type', 'connection_type', 'is_active']
+    search_fields = ['full_name', 'mobile_number', 'email', 'ca_consumer_number']
+    ordering_fields = ['created_at', 'monthly_bill_amount', 'recommended_system_size']
+    ordering = ['-created_at']
     
-    def get_queryset(self):
-        """Filter users - regular users see only their profile"""
-        user = self.request.user
-        if user.is_staff or user.is_superuser:
-            return SolarUser.objects.all().select_related('user')
-        return SolarUser.objects.filter(user=user)
-    
+    @extend_schema(
+        tags=['Solar Users'],
+        summary='Get current user profile',
+        description='Get the solar profile of the currently logged-in user'
+    )
     @action(detail=False, methods=['get'])
     def me(self, request):
-        """
-        Get current user's solar profile
-        GET /api/users/me/
-        """
+        """Get current user's solar profile"""
         try:
             solar_user = SolarUser.objects.get(user=request.user)
             serializer = self.get_serializer(solar_user)
             return Response(serializer.data)
         except SolarUser.DoesNotExist:
             return Response(
-                {'error': 'Solar profile not found'},
+                {'error': 'Solar user profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-    
-    @action(detail=True, methods=['post'])
-    def upload_bill(self, request, pk=None):
-        """
-        Upload electricity bill
-        POST /api/users/{id}/upload_bill/
-        """
-        solar_user = self.get_object()
-        if 'electricity_bill' not in request.FILES:
-            return Response(
-                {'error': 'No file provided'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        solar_user.electricity_bill = request.FILES['electricity_bill']
-        solar_user.save()
-        
-        return Response({
-            'message': 'Electricity bill uploaded successfully',
-            'file_url': solar_user.electricity_bill.url
-        })
-    
-    @action(detail=True, methods=['post'])
-    def calculate_system(self, request, pk=None):
-        """
-        Calculate recommended system size based on consumption
-        POST /api/users/{id}/calculate_system/
-        """
-        solar_user = self.get_object()
-        
-        if not solar_user.monthly_units_consumed:
-            return Response(
-                {'error': 'Monthly units consumed is required'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Simple calculation: 1 kW system produces ~120 units/month
-        units_per_kw = 120
-        system_size = float(solar_user.monthly_units_consumed) / units_per_kw
-        
-        # Round to nearest 0.5 kW
-        system_size = round(system_size * 2) / 2
-        
-        # Calculate panels needed (assuming 540W panels)
-        panel_wattage = 540
-        panels_needed = int((system_size * 1000) / panel_wattage) + 1
-        
-        # Calculate CO2 reduction (approx 0.7 kg CO2 per kWh)
-        annual_generation = system_size * units_per_kw * 12
-        co2_reduced = (annual_generation * 0.7) / 1000  # in tons
-        
-        # Update the user profile
-        solar_user.recommended_system_size = system_size
-        solar_user.panels_needed = panels_needed
-        solar_user.co2_reduced = co2_reduced
-        solar_user.save()
-        
-        return Response({
-            'system_size_kw': system_size,
-            'panels_needed': panels_needed,
-            'co2_reduced_tons_per_year': round(co2_reduced, 2),
-            'estimated_annual_generation_kwh': round(annual_generation, 2)
-        })
 
 
-# ==================== SOLAR VENDOR VIEWS ====================
+# ==================== VENDOR VIEWSET ====================
 
-class SolarVendorViewSet(viewsets.ModelViewSet):
+@extend_schema_view(
+    list=extend_schema(
+        tags=['Vendors'],
+        summary='List all vendors',
+        description='Get a paginated list of all registered solar vendors'
+    ),
+    create=extend_schema(
+        tags=['Vendors'],
+        summary='Create vendor',
+        description='Create a new solar vendor profile'
+    ),
+    retrieve=extend_schema(
+        tags=['Vendors'],
+        summary='Get vendor details',
+        description='Get detailed information about a specific vendor'
+    ),
+    update=extend_schema(
+        tags=['Vendors'],
+        summary='Update vendor',
+        description='Update all fields of a vendor'
+    ),
+    partial_update=extend_schema(
+        tags=['Vendors'],
+        summary='Partial update vendor',
+        description='Update specific fields of a vendor'
+    ),
+    destroy=extend_schema(
+        tags=['Vendors'],
+        summary='Delete vendor',
+        description='Delete a vendor profile'
+    ),
+)
+class VendorViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Solar Vendors
+    ViewSet for managing Solar Vendors
     
-    list: GET /api/vendors/
-    retrieve: GET /api/vendors/{id}/
-    create: POST /api/vendors/
-    update: PUT /api/vendors/{id}/
-    partial_update: PATCH /api/vendors/{id}/
-    destroy: DELETE /api/vendors/{id}/
+    Provides CRUD operations for solar installation vendors.
+    Supports filtering by verification status, entity type, and location.
     """
-    queryset = SolarVendor.objects.all().select_related('user')
+    queryset = SolarVendor.objects.select_related('user').all()
     serializer_class = SolarVendorSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser, JSONParser]
-    
-    def get_queryset(self):
-        """Filter vendors - regular vendors see only their profile"""
-        user = self.request.user
-        if user.is_staff or user.is_superuser:
-            return SolarVendor.objects.all().select_related('user')
-        return SolarVendor.objects.filter(user=user)
-    
-    @action(detail=False, methods=['get'])
-    def me(self, request):
-        """
-        Get current vendor's profile
-        GET /api/vendors/me/
-        """
-        try:
-            vendor = SolarVendor.objects.get(user=request.user)
-            serializer = self.get_serializer(vendor)
-            return Response(serializer.data)
-        except SolarVendor.DoesNotExist:
-            return Response(
-                {'error': 'Vendor profile not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-    
-    @action(detail=False, methods=['get'], permission_classes=[AllowAny])
-    def search(self, request):
-        """
-        Search vendors by various filters
-        GET /api/vendors/search/?state=karnataka&role=epc_installer
-        """
-        queryset = SolarVendor.objects.filter(is_active=True, is_verified=True)
-        
-        # Filter by state
-        state = request.query_params.get('state', None)
-        if state:
-            queryset = queryset.filter(states_covered__contains=state)
-        
-        # Filter by primary role
-        role = request.query_params.get('role', None)
-        if role:
-            queryset = queryset.filter(primary_roles__contains=role)
-        
-        # Filter by service
-        service = request.query_params.get('service', None)
-        if service:
-            queryset = queryset.filter(services_offered__contains=service)
-        
-        # Filter by product
-        product = request.query_params.get('product', None)
-        if product:
-            queryset = queryset.filter(products_offered__contains=product)
-        
-        serializer = self.get_serializer(queryset, many=True)
-        return Response(serializer.data)
-    
-    @action(detail=True, methods=['post'])
-    def verify(self, request, pk=None):
-        """
-        Verify a vendor (admin only)
-        POST /api/vendors/{id}/verify/
-        """
-        if not request.user.is_staff:
-            return Response(
-                {'error': 'Permission denied'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-        
-        vendor = self.get_object()
-        vendor.is_verified = True
-        from django.utils import timezone
-        vendor.verification_date = timezone.now()
-        vendor.save()
-        
-        return Response({
-            'message': 'Vendor verified successfully',
-            'vendor_id': vendor.id,
-            'verified_at': vendor.verification_date
-        })
-    
-    @action(detail=True, methods=['post'])
-    def upload_documents(self, request, pk=None):
-        """
-        Upload vendor documents
-        POST /api/vendors/{id}/upload_documents/
-        """
-        vendor = self.get_object()
-        
-        # Handle OEM authorization letter
-        if 'oem_authorization' in request.FILES:
-            vendor.oem_authorization_letters = request.FILES['oem_authorization']
-        
-        # Handle cancelled cheque
-        if 'cancelled_cheque' in request.FILES:
-            vendor.cancelled_cheque = request.FILES['cancelled_cheque']
-        
-        vendor.save()
-        
-        return Response({
-            'message': 'Documents uploaded successfully'
-        })
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['entity_type', 'is_verified', 'is_active', 'reg_state']
+    search_fields = ['legal_entity_name', 'trade_brand_name', 'signatory_full_name', 'gstin']
+    ordering_fields = ['created_at', 'verification_date', 'years_of_experience']
+    ordering = ['-created_at']
 
 
-# ==================== SOLAR LEAD VIEWS ====================
+# ==================== LEAD VIEWSET ====================
 
-class SolarLeadViewSet(viewsets.ModelViewSet):
+@extend_schema_view(
+    list=extend_schema(
+        tags=['Leads'],
+        summary='List all leads',
+        description='Get a paginated list of all solar installation leads'
+    ),
+    create=extend_schema(
+        tags=['Leads'],
+        summary='Create lead',
+        description='Create a new solar installation lead'
+    ),
+    retrieve=extend_schema(
+        tags=['Leads'],
+        summary='Get lead details',
+        description='Get detailed information about a specific lead'
+    ),
+    update=extend_schema(
+        tags=['Leads'],
+        summary='Update lead',
+        description='Update all fields of a lead'
+    ),
+    partial_update=extend_schema(
+        tags=['Leads'],
+        summary='Partial update lead',
+        description='Update specific fields of a lead'
+    ),
+    destroy=extend_schema(
+        tags=['Leads'],
+        summary='Delete lead',
+        description='Delete a lead'
+    ),
+)
+class LeadViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Solar Leads
+    ViewSet for managing Solar Leads
     
-    list: GET /api/leads/
-    retrieve: GET /api/leads/{id}/
-    create: POST /api/leads/
-    update: PUT /api/leads/{id}/
-    partial_update: PATCH /api/leads/{id}/
-    destroy: DELETE /api/leads/{id}/
+    Provides CRUD operations for tracking solar installation leads.
+    Leads can be filtered by status, source, priority, and assigned vendor.
     """
-    queryset = SolarLead.objects.all().select_related('solar_user', 'assigned_vendor')
+    queryset = SolarLead.objects.select_related('solar_user', 'assigned_vendor').all()
     serializer_class = SolarLeadSerializer
     permission_classes = [IsAuthenticated]
-    
-    def get_queryset(self):
-        """Filter leads based on user type"""
-        user = self.request.user
-        
-        if user.is_staff or user.is_superuser:
-            return SolarLead.objects.all()
-        
-        # Check if user is a solar user
-        try:
-            solar_user = SolarUser.objects.get(user=user)
-            return SolarLead.objects.filter(solar_user=solar_user)
-        except SolarUser.DoesNotExist:
-            pass
-        
-        # Check if user is a vendor
-        try:
-            vendor = SolarVendor.objects.get(user=user)
-            return SolarLead.objects.filter(assigned_vendor=vendor)
-        except SolarVendor.DoesNotExist:
-            pass
-        
-        return SolarLead.objects.none()
-    
-    @action(detail=True, methods=['post'])
-    def assign_vendor(self, request, pk=None):
-        """
-        Assign a vendor to a lead (admin/staff only)
-        POST /api/leads/{id}/assign_vendor/
-        Body: {"vendor_id": 123}
-        """
-        if not request.user.is_staff:
-            return Response(
-                {'error': 'Permission denied'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-        
-        lead = self.get_object()
-        vendor_id = request.data.get('vendor_id')
-        
-        if not vendor_id:
-            return Response(
-                {'error': 'vendor_id is required'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        try:
-            vendor = SolarVendor.objects.get(id=vendor_id)
-            lead.assigned_vendor = vendor
-            lead.status = 'contacted'
-            lead.save()
-            
-            return Response({
-                'message': 'Vendor assigned successfully',
-                'vendor': vendor.legal_entity_name
-            })
-        except SolarVendor.DoesNotExist:
-            return Response(
-                {'error': 'Vendor not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-    
-    @action(detail=True, methods=['post'])
-    def update_status(self, request, pk=None):
-        """
-        Update lead status
-        POST /api/leads/{id}/update_status/
-        Body: {"status": "qualified", "notes": "Customer interested"}
-        """
-        lead = self.get_object()
-        new_status = request.data.get('status')
-        notes = request.data.get('notes', '')
-        
-        if not new_status:
-            return Response(
-                {'error': 'status is required'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        lead.status = new_status
-        if notes:
-            lead.notes = f"{lead.notes}\n{notes}" if lead.notes else notes
-        
-        if new_status in ['won', 'lost']:
-            from django.utils import timezone
-            lead.closed_at = timezone.now()
-        
-        lead.save()
-        
-        return Response({
-            'message': 'Lead status updated',
-            'new_status': new_status
-        })
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['status', 'source', 'priority', 'assigned_vendor']
+    search_fields = ['solar_user__full_name', 'solar_user__mobile_number', 'notes']
+    ordering_fields = ['created_at', 'next_follow_up', 'required_capacity']
+    ordering = ['-created_at']
 
 
-# ==================== SOLAR QUOTATION VIEWS ====================
+# ==================== QUOTATION VIEWSET ====================
 
-class SolarQuotationViewSet(viewsets.ModelViewSet):
+@extend_schema_view(
+    list=extend_schema(
+        tags=['Quotations'],
+        summary='List all quotations',
+        description='Get a paginated list of all solar quotations'
+    ),
+    create=extend_schema(
+        tags=['Quotations'],
+        summary='Create quotation',
+        description='Create a new solar quotation'
+    ),
+    retrieve=extend_schema(
+        tags=['Quotations'],
+        summary='Get quotation details',
+        description='Get detailed information about a specific quotation'
+    ),
+    update=extend_schema(
+        tags=['Quotations'],
+        summary='Update quotation',
+        description='Update all fields of a quotation'
+    ),
+    partial_update=extend_schema(
+        tags=['Quotations'],
+        summary='Partial update quotation',
+        description='Update specific fields of a quotation'
+    ),
+    destroy=extend_schema(
+        tags=['Quotations'],
+        summary='Delete quotation',
+        description='Delete a quotation'
+    ),
+)
+class QuotationViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Solar Quotations
+    ViewSet for managing Solar Quotations
     
-    list: GET /api/quotations/
-    retrieve: GET /api/quotations/{id}/
-    create: POST /api/quotations/
-    update: PUT /api/quotations/{id}/
-    partial_update: PATCH /api/quotations/{id}/
-    destroy: DELETE /api/quotations/{id}/
+    Provides CRUD operations for creating and managing quotations.
+    Quotations can be filtered by status, vendor, and associated lead.
     """
-    queryset = SolarQuotation.objects.all().select_related('lead', 'vendor')
+    queryset = SolarQuotation.objects.select_related('lead__solar_user', 'vendor').all()
     serializer_class = SolarQuotationSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser, JSONParser]
-    
-    def get_queryset(self):
-        """Filter quotations based on user type"""
-        user = self.request.user
-        
-        if user.is_staff or user.is_superuser:
-            return SolarQuotation.objects.all()
-        
-        # Check if user is a vendor
-        try:
-            vendor = SolarVendor.objects.get(user=user)
-            return SolarQuotation.objects.filter(vendor=vendor)
-        except SolarVendor.DoesNotExist:
-            pass
-        
-        # Check if user is a solar user
-        try:
-            solar_user = SolarUser.objects.get(user=user)
-            return SolarQuotation.objects.filter(lead__solar_user=solar_user)
-        except SolarUser.DoesNotExist:
-            pass
-        
-        return SolarQuotation.objects.none()
-    
-    @action(detail=True, methods=['post'])
-    def accept(self, request, pk=None):
-        """
-        Accept a quotation
-        POST /api/quotations/{id}/accept/
-        """
-        quotation = self.get_object()
-        
-        quotation.status = 'accepted'
-        from django.utils import timezone
-        quotation.accepted_at = timezone.now()
-        quotation.save()
-        
-        # Update lead status
-        quotation.lead.status = 'won'
-        quotation.lead.save()
-        
-        return Response({
-            'message': 'Quotation accepted successfully',
-            'quotation_number': quotation.quotation_number
-        })
-    
-    @action(detail=True, methods=['post'])
-    def reject(self, request, pk=None):
-        """
-        Reject a quotation
-        POST /api/quotations/{id}/reject/
-        Body: {"reason": "Price too high"}
-        """
-        quotation = self.get_object()
-        reason = request.data.get('reason', 'No reason provided')
-        
-        quotation.status = 'rejected'
-        quotation.save()
-        
-        # Add note to lead
-        quotation.lead.notes = f"{quotation.lead.notes}\nQuotation rejected: {reason}" if quotation.lead.notes else f"Quotation rejected: {reason}"
-        quotation.lead.save()
-        
-        return Response({
-            'message': 'Quotation rejected',
-            'reason': reason
-        })
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['status', 'vendor', 'lead']
+    search_fields = ['quotation_number', 'panel_brand', 'inverter_brand']
+    ordering_fields = ['created_at', 'valid_until', 'final_amount']
+    ordering = ['-created_at']
 
 
 # ==================== UTILITY VIEWS ====================
 
+@extend_schema(
+    tags=['Utilities'],
+    summary='Get dropdown choices',
+    description='Get all available choices for dropdown fields in forms'
+)
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def get_choices(request):
     """
-    Get all choice options for frontend dropdowns
-    GET /api/choices/
+    Get all dropdown choices for forms
+    
+    Returns all available choices for various dropdown fields used
+    throughout the application.
     """
-    serializer = ChoicesSerializer({})
-    return Response(serializer.data)
+    
+    def get_field_choices(model, field_name):
+        """Helper function to get choices from a model field"""
+        try:
+            field = model._meta.get_field(field_name)
+            if hasattr(field, 'choices') and field.choices:
+                return list(field.choices)
+            return []
+        except:
+            return []
+    
+    # Extract choices from actual model fields
+    choices_data = {
+        # Solar User choices
+        'account_types': get_field_choices(SolarUser, 'account_type'),
+        'connection_types': get_field_choices(SolarUser, 'connection_type'),
+        
+        # Solar Vendor choices
+        'entity_types': get_field_choices(SolarVendor, 'entity_type'),
+        'coverage_types': get_field_choices(SolarVendor, 'coverage_type'),
+        'pricing_models': get_field_choices(SolarVendor, 'pricing_model'),
+        
+        # Solar Lead choices
+        'lead_statuses': get_field_choices(SolarLead, 'status'),
+        'lead_sources': get_field_choices(SolarLead, 'source'),
+        'priorities': get_field_choices(SolarLead, 'priority'),
+        
+        # Solar Quotation choices
+        'quotation_statuses': get_field_choices(SolarQuotation, 'status'),
+        
+        # Indian states
+        'states': [
+            ('Andhra Pradesh', 'Andhra Pradesh'),
+            ('Arunachal Pradesh', 'Arunachal Pradesh'),
+            ('Assam', 'Assam'),
+            ('Bihar', 'Bihar'),
+            ('Chhattisgarh', 'Chhattisgarh'),
+            ('Goa', 'Goa'),
+            ('Gujarat', 'Gujarat'),
+            ('Haryana', 'Haryana'),
+            ('Himachal Pradesh', 'Himachal Pradesh'),
+            ('Jharkhand', 'Jharkhand'),
+            ('Karnataka', 'Karnataka'),
+            ('Kerala', 'Kerala'),
+            ('Madhya Pradesh', 'Madhya Pradesh'),
+            ('Maharashtra', 'Maharashtra'),
+            ('Manipur', 'Manipur'),
+            ('Meghalaya', 'Meghalaya'),
+            ('Mizoram', 'Mizoram'),
+            ('Nagaland', 'Nagaland'),
+            ('Odisha', 'Odisha'),
+            ('Punjab', 'Punjab'),
+            ('Rajasthan', 'Rajasthan'),
+            ('Sikkim', 'Sikkim'),
+            ('Tamil Nadu', 'Tamil Nadu'),
+            ('Telangana', 'Telangana'),
+            ('Tripura', 'Tripura'),
+            ('Uttar Pradesh', 'Uttar Pradesh'),
+            ('Uttarakhand', 'Uttarakhand'),
+            ('West Bengal', 'West Bengal'),
+            ('Delhi', 'Delhi'),
+        ],
+    }
+    
+    return Response(choices_data)
 
 
+@extend_schema(
+    tags=['Utilities'],
+    summary='Dashboard statistics',
+    description='Get statistical data for dashboard display'
+)
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard_stats(request):
     """
     Get dashboard statistics
-    GET /api/dashboard/stats/
+    
+    Returns key metrics and counts for dashboard display.
+    Shows user-specific stats if user is a vendor.
     """
-    user = request.user
     
-    stats = {}
+    # Base statistics
+    stats = {
+        'total_users': SolarUser.objects.count(),
+        'active_users': SolarUser.objects.filter(is_active=True).count(),
+        'total_vendors': SolarVendor.objects.count(),
+        'verified_vendors': SolarVendor.objects.filter(is_verified=True).count(),
+        'total_leads': SolarLead.objects.count(),
+        'new_leads': SolarLead.objects.filter(status='new').count(),
+        'total_quotations': SolarQuotation.objects.count(),
+        'pending_quotations': SolarQuotation.objects.filter(status='pending').count(),
+    }
     
-    # Check if vendor
+    # Add vendor-specific stats if user is a vendor
     try:
-        vendor = SolarVendor.objects.get(user=user)
-        stats = {
-            'type': 'vendor',
-            'total_leads': SolarLead.objects.filter(assigned_vendor=vendor).count(),
-            'active_leads': SolarLead.objects.filter(assigned_vendor=vendor, status__in=['contacted', 'qualified', 'proposal_sent', 'negotiation']).count(),
-            'won_leads': SolarLead.objects.filter(assigned_vendor=vendor, status='won').count(),
-            'total_quotations': SolarQuotation.objects.filter(vendor=vendor).count(),
-            'pending_quotations': SolarQuotation.objects.filter(vendor=vendor, status='sent').count(),
-        }
+        vendor = SolarVendor.objects.get(user=request.user)
+        stats['my_leads'] = SolarLead.objects.filter(assigned_vendor=vendor).count()
+        stats['my_quotations'] = SolarQuotation.objects.filter(vendor=vendor).count()
+        stats['my_accepted_quotations'] = SolarQuotation.objects.filter(
+            vendor=vendor, 
+            status='accepted'
+        ).count()
     except SolarVendor.DoesNotExist:
-        pass
-    
-    # Check if solar user
-    try:
-        solar_user = SolarUser.objects.get(user=user)
-        stats = {
-            'type': 'user',
-            'total_leads': SolarLead.objects.filter(solar_user=solar_user).count(),
-            'active_leads': SolarLead.objects.filter(solar_user=solar_user, status__in=['new', 'contacted', 'qualified']).count(),
-            'quotations_received': SolarQuotation.objects.filter(lead__solar_user=solar_user).count(),
-            'recommended_system_size': str(solar_user.recommended_system_size) if solar_user.recommended_system_size else None,
-        }
-    except SolarUser.DoesNotExist:
         pass
     
     return Response(stats)

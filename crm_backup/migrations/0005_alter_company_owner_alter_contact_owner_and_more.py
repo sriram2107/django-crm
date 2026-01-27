@@ -7,9 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0004_alter_company_massmail_alter_contact_massmail_and_more'),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    dependencies = [migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [

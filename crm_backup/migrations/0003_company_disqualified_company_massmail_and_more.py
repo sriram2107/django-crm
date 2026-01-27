@@ -6,9 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0002_initial'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.AddField(

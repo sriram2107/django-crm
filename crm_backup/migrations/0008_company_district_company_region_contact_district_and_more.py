@@ -5,9 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0007_remove_contact_skype_remove_lead_skype'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.AddField(

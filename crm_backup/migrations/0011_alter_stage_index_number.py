@@ -5,9 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0010_certification_compliancedeclaration_primaryrole_and_more'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.AlterField(

@@ -1,11 +1,14 @@
+# crm/admin.py
+"""
+Admin interface for CRM and Solar Platform Models
+"""
+
 from django.contrib import admin
 from crm.site.crmadminsite import crm_site
-from crm.solar_models import (
-    SolarUser, SolarVendor, SolarLead, SolarQuotation
-)
+from crm.solar_models import SolarUser, SolarVendor, SolarLead, SolarQuotation
 
 
-# ==================== BASE ADMIN CLASS (Required by other apps) ====================
+# ==================== BASE ADMIN CLASS ====================
 
 class TranslateNameModelAdmin(admin.ModelAdmin):
     """Base admin class with translation support - required by quality app"""
@@ -14,7 +17,6 @@ class TranslateNameModelAdmin(admin.ModelAdmin):
 
 # ==================== SOLAR USER ADMIN ====================
 
-@admin.register(SolarUser, site=crm_site)
 class SolarUserAdmin(admin.ModelAdmin):
     list_display = [
         'id', 'full_name', 'mobile_number', 'email', 'account_type',
@@ -51,15 +53,14 @@ class SolarUserAdmin(admin.ModelAdmin):
 
 # ==================== SOLAR VENDOR ADMIN ====================
 
-@admin.register(SolarVendor, site=crm_site)
 class SolarVendorAdmin(admin.ModelAdmin):
     list_display = [
         'id', 'legal_entity_name', 'trade_brand_name', 'entity_type',
         'signatory_full_name', 'signatory_mobile', 'is_verified', 'is_active', 'created_at'
     ]
     list_filter = [
-        'entity_type', 'is_verified', 'is_active', 'reg_state', 'op_state',
-        'primary_roles', 'created_at'
+        'entity_type', 'is_verified', 'is_active', 'reg_state',
+        'created_at'
     ]
     search_fields = [
         'legal_entity_name', 'trade_brand_name', 'pan_number', 'gstin',
@@ -117,8 +118,8 @@ class SolarVendorAdmin(admin.ModelAdmin):
         }),
         ('Commercial & Pricing', {
             'fields': (
-                'pricing_model', 'payment_terms', 'average_installation_timeline',
-                'advance_percentage'
+                'pricing_model', 'payment_terms',
+                'average_installation_timeline', 'advance_percentage'
             )
         }),
         ('Bank Details', {
@@ -148,11 +149,23 @@ class SolarVendorAdmin(admin.ModelAdmin):
     
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('user')
+    
+    actions = ['mark_as_verified', 'mark_as_unverified']
+    
+    def mark_as_verified(self, request, queryset):
+        from django.utils import timezone
+        queryset.update(is_verified=True, verification_date=timezone.now())
+        self.message_user(request, f"{queryset.count()} vendors marked as verified.")
+    mark_as_verified.short_description = "Mark selected vendors as verified"
+    
+    def mark_as_unverified(self, request, queryset):
+        queryset.update(is_verified=False, verification_date=None)
+        self.message_user(request, f"{queryset.count()} vendors marked as unverified.")
+    mark_as_unverified.short_description = "Mark selected vendors as unverified"
 
 
 # ==================== SOLAR LEAD ADMIN ====================
 
-@admin.register(SolarLead, site=crm_site)
 class SolarLeadAdmin(admin.ModelAdmin):
     list_display = [
         'id', 'get_user_name', 'get_user_mobile', 'status', 'source',
@@ -195,7 +208,6 @@ class SolarLeadAdmin(admin.ModelAdmin):
 
 # ==================== SOLAR QUOTATION ADMIN ====================
 
-@admin.register(SolarQuotation, site=crm_site)
 class SolarQuotationAdmin(admin.ModelAdmin):
     list_display = [
         'quotation_number', 'get_customer_name', 'vendor', 'system_capacity',
@@ -245,31 +257,18 @@ class SolarQuotationAdmin(admin.ModelAdmin):
         return super().get_queryset(request).select_related(
             'lead__solar_user', 'vendor'
         )
-    
 
-from django.contrib import admin
-from crm.models import SolarUser, SolarVendor, SolarLead, SolarQuotation
 
-@admin.register(SolarUser)
-class SolarUserAdmin(admin.ModelAdmin):
-    list_display = ('full_name', 'account_type', 'mobile_number', 'state', 'created_at')
-    list_filter = ('account_type', 'state', 'created_at')
-    search_fields = ('full_name', 'mobile_number', 'email')
+# ==================== REGISTER SOLAR MODELS ====================
 
-@admin.register(SolarVendor)
-class SolarVendorAdmin(admin.ModelAdmin):
-    list_display = ('legal_entity_name', 'entity_type', 'reg_state', 'is_verified')
-    list_filter = ('entity_type', 'is_verified', 'gst_compliance')
-    search_fields = ('legal_entity_name', 'pan_number', 'signatory_mobile')
+# Register with CRM site
+crm_site.register(SolarUser, SolarUserAdmin)
+crm_site.register(SolarVendor, SolarVendorAdmin)
+crm_site.register(SolarLead, SolarLeadAdmin)
+crm_site.register(SolarQuotation, SolarQuotationAdmin)
 
-@admin.register(SolarLead)
-class SolarLeadAdmin(admin.ModelAdmin):
-    list_display = ('solar_user', 'status', 'source', 'priority', 'created_at')
-    list_filter = ('status', 'source', 'priority')
-    search_fields = ('solar_user__full_name', 'notes')
-
-@admin.register(SolarQuotation)
-class SolarQuotationAdmin(admin.ModelAdmin):
-    list_display = ('quotation_number', 'vendor', 'lead', 'final_amount', 'status')
-    list_filter = ('status', 'created_at')
-    search_fields = ('quotation_number', 'vendor__legal_entity_name')
+# Also register with default admin site (for main admin panel)
+admin.site.register(SolarUser, SolarUserAdmin)
+admin.site.register(SolarVendor, SolarVendorAdmin)
+admin.site.register(SolarLead, SolarLeadAdmin)
+admin.site.register(SolarQuotation, SolarQuotationAdmin)

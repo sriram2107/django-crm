@@ -5,9 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0003_company_disqualified_company_massmail_and_more'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.AlterField(

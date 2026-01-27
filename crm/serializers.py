@@ -198,8 +198,11 @@ class SolarVendorSerializer(serializers.ModelSerializer):
         return data
 
 
-class SolarVendorCreateSerializer(serializers.Serializer):
-    """Combined serializer for creating user and vendor profile"""
+class VendorRegistrationSerializer(serializers.Serializer):
+    """
+    Combined serializer for creating user and vendor profile.
+    Renamed from SolarVendorCreateSerializer to match api_views import.
+    """
     # User fields
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(write_only=True, min_length=8)

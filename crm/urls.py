@@ -136,3 +136,4 @@ urlpatterns = [
     # Note: We use 'site:schema' because we are inside the 'site' namespace
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='site:schema'), name='swagger-ui'),
 ]
+

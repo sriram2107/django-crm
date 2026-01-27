@@ -5,9 +5,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0006_currency_auto_update'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.RemoveField(

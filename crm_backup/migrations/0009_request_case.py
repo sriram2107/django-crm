@@ -5,9 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0008_company_district_company_region_contact_district_and_more'),
-    ]
+    dependencies = []
 
     operations = [
         migrations.AddField(

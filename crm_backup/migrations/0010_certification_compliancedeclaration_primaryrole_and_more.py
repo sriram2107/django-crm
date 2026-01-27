@@ -8,9 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        ('crm', '0009_request_case'),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    dependencies = [migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
