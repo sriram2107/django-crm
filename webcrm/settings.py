@@ -160,10 +160,15 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'webcrm.urls'
 
+# ============================================================================
+# TEMPLATES - UPDATED FOR CUSTOM UI
+# ============================================================================
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'],
+        'DIRS': [
+            BASE_DIR / 'templates',  # ✅ Custom templates directory for UI
+        ],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -194,11 +199,18 @@ AUTH_PASSWORD_VALIDATORS = [
     }
 ]
 
-# Static files (CSS, JavaScript, Images)
-STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'static'
+# ============================================================================
+# STATIC FILES - UPDATED FOR CUSTOM UI
+# ============================================================================
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-MEDIA_URL = 'media/'
+# ✅ Add this for custom CSS
+STATICFILES_DIRS = [
+    BASE_DIR / 'static',  # Your custom UI CSS directory
+]
+
+MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # WhiteNoise static files configuration
@@ -310,11 +322,13 @@ LOAD_RATE_BACKEND = ""
 
 MARK_PAYMENTS_THROUGH_REP = False
 
-# Site headers
+# ============================================================================
+# SITE HEADERS - UPDATED FOR CUSTOM UI
+# ============================================================================
 SITE_TITLE = 'TerraRex Energy CRM'
-ADMIN_HEADER = "TerraRex Energy Admin"
-ADMIN_TITLE = "TerraRex Energy CRM"
-INDEX_TITLE = _('Main Menu')
+ADMIN_HEADER = "TerraRex Energy Solar Platform"  # Shows in admin header
+ADMIN_TITLE = "TerraRex Energy Admin"
+INDEX_TITLE = _('Dashboard')  # Changed to "Dashboard" for modern look
 
 MAILING = True
 
