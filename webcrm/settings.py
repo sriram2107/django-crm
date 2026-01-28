@@ -116,8 +116,12 @@ LOCALE_PATHS = [
 
 LOGIN_URL = '/admin/login/'
 
-# Application definition
+# ============================================================================
+# APPLICATION DEFINITION - JAZZMIN ADDED
+# ============================================================================
 INSTALLED_APPS = [
+    'jazzmin',  # ← MUST BE FIRST (before django.contrib.admin)
+    
     'django.contrib.sites',
     'django.contrib.admin',
     'django.contrib.auth',
@@ -161,13 +165,13 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'webcrm.urls'
 
 # ============================================================================
-# TEMPLATES - UPDATED FOR CUSTOM UI
+# TEMPLATES
 # ============================================================================
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
         'DIRS': [
-            BASE_DIR / 'templates',  # ✅ Custom templates directory for UI
+            BASE_DIR / 'templates',  # Keep for other templates if needed
         ],
         'APP_DIRS': True,
         'OPTIONS': {
@@ -200,15 +204,13 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # ============================================================================
-# STATIC FILES - UPDATED FOR CUSTOM UI
+# STATIC FILES - NO CUSTOM STATIC FILES NEEDED FOR JAZZMIN
 # ============================================================================
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# ✅ Add this for custom CSS
-STATICFILES_DIRS = [
-    BASE_DIR / 'static',  # Your custom UI CSS directory
-]
+# No custom static files needed for Jazzmin (unless adding logo/custom CSS)
+STATICFILES_DIRS = []
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
@@ -322,13 +324,11 @@ LOAD_RATE_BACKEND = ""
 
 MARK_PAYMENTS_THROUGH_REP = False
 
-# ============================================================================
-# SITE HEADERS - UPDATED FOR CUSTOM UI
-# ============================================================================
+# Site headers
 SITE_TITLE = 'TerraRex Energy CRM'
-ADMIN_HEADER = "TerraRex Energy Solar Platform"  # Shows in admin header
-ADMIN_TITLE = "TerraRex Energy Admin"
-INDEX_TITLE = _('Dashboard')  # Changed to "Dashboard" for modern look
+ADMIN_HEADER = "TerraRex Energy Admin"
+ADMIN_TITLE = "TerraRex Energy CRM"
+INDEX_TITLE = _('Main Menu')
 
 MAILING = True
 
@@ -627,3 +627,192 @@ CSRF_TRUSTED_ORIGINS = list(set([origin for origin in CSRF_TRUSTED_ORIGINS if or
 # ============================================================================
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ============================================================================
+# JAZZMIN CONFIGURATION - TerraRex Energy Solar Platform
+# ============================================================================
+
+JAZZMIN_SETTINGS = {
+    # Title on the login screen and in the admin
+    "site_title": "TerraRex Energy",
+    "site_header": "TerraRex Energy Solar Platform",
+    "site_brand": "TerraRex Energy",
+    "site_logo": None,  # Path to your logo (optional)
+    "login_logo": None,  # Logo for login page (optional)
+    "login_logo_dark": None,
+    
+    # Welcome text on the login screen
+    "welcome_sign": "Welcome to TerraRex Energy Solar Platform",
+    
+    # Copyright on the footer
+    "copyright": "TerraRex Energy Ltd",
+    
+    # The model admin to search from the search bar
+    "search_model": "crm.SolarUser",
+    
+    # Field name on user model that contains avatar
+    "user_avatar": None,
+    
+    ############
+    # Top Menu #
+    ############
+    
+    # Links to put along the top menu
+    "topmenu_links": [
+        {"name": "Home", "url": "admin:index", "permissions": ["auth.view_user"]},
+        {"name": "API Documentation", "url": "/api/schema/swagger-ui/", "new_window": True},
+        {"model": "auth.User"},
+        {"app": "crm"},
+    ],
+    
+    #############
+    # User Menu #
+    #############
+    
+    # Additional links to include in the user menu
+    "usermenu_links": [
+        {"name": "API Docs", "url": "/api/schema/swagger-ui/", "new_window": True},
+        {"model": "auth.user"}
+    ],
+    
+    #############
+    # Side Menu #
+    #############
+    
+    # Whether to display the side menu
+    "show_sidebar": True,
+    
+    # Whether to auto expand the menu
+    "navigation_expanded": True,
+    
+    # Hide these apps when generating side menu
+    "hide_apps": [],
+    
+    # Hide these models when generating side menu
+    "hide_models": [],
+    
+    # List of apps to base side menu ordering off of
+    "order_with_respect_to": ["crm", "tasks", "auth"],
+    
+    # Custom icons for side menu apps/models
+    "icons": {
+        "auth": "fas fa-users-cog",
+        "auth.user": "fas fa-user",
+        "auth.Group": "fas fa-users",
+        
+        # CRM Solar Models
+        "crm.SolarUser": "fas fa-user-check",
+        "crm.SolarVendor": "fas fa-building",
+        "crm.SolarLead": "fas fa-chart-line",
+        "crm.SolarQuotation": "fas fa-file-invoice-dollar",
+        
+        # Traditional CRM Models
+        "crm.Request": "fas fa-envelope",
+        "crm.Deal": "fas fa-handshake",
+        "crm.Lead": "fas fa-user-plus",
+        "crm.Company": "fas fa-industry",
+        "crm.Contact": "fas fa-address-book",
+        "crm.CrmEmail": "fas fa-at",
+        "crm.Payment": "fas fa-money-bill-wave",
+        "crm.Shipment": "fas fa-truck",
+        
+        # Tasks
+        "tasks.Task": "fas fa-tasks",
+        "tasks.Memo": "fas fa-sticky-note",
+        
+        # Analytics
+        "analytics.IncomeStat": "fas fa-chart-pie",
+        "analytics.RequestStat": "fas fa-chart-bar",
+        
+        # Massmail
+        "massmail.MailingOut": "fas fa-paper-plane",
+        "massmail.EmlMessage": "fas fa-envelope-open-text",
+        
+        # Common
+        "common.UserProfile": "fas fa-user-circle",
+        "common.Reminder": "fas fa-bell",
+        
+        # Settings
+        "settings.PublicEmailDomain": "fas fa-globe",
+        "settings.StopPhrase": "fas fa-ban",
+    },
+    
+    # Icons that are used when one is not manually specified
+    "default_icon_parents": "fas fa-chevron-circle-right",
+    "default_icon_children": "fas fa-circle",
+    
+    #################
+    # Related Modal #
+    #################
+    
+    # Use modals instead of popups
+    "related_modal_active": False,
+    
+    #############
+    # UI Tweaks #
+    #############
+    
+    # Relative paths to custom CSS/JS scripts
+    "custom_css": None,
+    "custom_js": None,
+    
+    # Whether to show the UI customizer on the sidebar
+    "show_ui_builder": False,
+    
+    ###############
+    # Change view #
+    ###############
+    
+    # Render out the change view as a single form or tabs
+    "changeform_format": "horizontal_tabs",
+    
+    # Override change forms
+    "changeform_format_overrides": {
+        "auth.user": "collapsible",
+        "auth.group": "vertical_tabs",
+    },
+    
+    # Add a language dropdown to the admin
+    "language_chooser": True,
+}
+
+# ============================================================================
+# JAZZMIN UI TWEAKS
+# ============================================================================
+
+JAZZMIN_UI_TWEAKS = {
+    "navbar_small_text": False,
+    "footer_small_text": False,
+    "body_small_text": False,
+    "brand_small_text": False,
+    "brand_colour": "navbar-primary",
+    "accent": "accent-primary",
+    "navbar": "navbar-white navbar-light",
+    "no_navbar_border": False,
+    "navbar_fixed": True,
+    "layout_boxed": False,
+    "footer_fixed": False,
+    "sidebar_fixed": True,
+    "sidebar": "sidebar-dark-primary",
+    "sidebar_nav_small_text": False,
+    "sidebar_disable_expand": False,
+    "sidebar_nav_child_indent": False,
+    "sidebar_nav_compact_style": False,
+    "sidebar_nav_legacy_style": False,
+    "sidebar_nav_flat_style": False,
+    
+    # Theme options: default, cerulean, cosmo, cyborg, darkly, flatly, 
+    # journal, litera, lumen, lux, materia, minty, pulse, sandstone, 
+    # simplex, sketchy, slate, solar, spacelab, superhero, united, yeti
+    "theme": "minty",  # Modern and clean - perfect for solar energy!
+    
+    "dark_mode_theme": None,
+    "button_classes": {
+        "primary": "btn-primary",
+        "secondary": "btn-secondary",
+        "info": "btn-info",
+        "warning": "btn-warning",
+        "danger": "btn-danger",
+        "success": "btn-success"
+    }
+}
