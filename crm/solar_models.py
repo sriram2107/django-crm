@@ -187,7 +187,7 @@ class SolarVendor(models.Model):
     gstin = models.CharField(max_length=15, blank=True, null=True, verbose_name="GSTIN")
     cin_llpin = models.CharField(max_length=21, blank=True, null=True, verbose_name="CIN/LLPIN")
     
-    # Registered Address
+    # ✅ FIXED: Registered Address - all fields required except line2 and district
     reg_address_line1 = models.CharField(max_length=300, verbose_name="Registered Address Line 1")
     reg_address_line2 = models.CharField(max_length=300, blank=True, null=True, verbose_name="Registered Address Line 2")
     reg_city = models.CharField(max_length=100, verbose_name="Registered City")
@@ -195,7 +195,7 @@ class SolarVendor(models.Model):
     reg_state = models.CharField(max_length=50, choices=INDIAN_STATES, verbose_name="Registered State")
     reg_pin_code = models.CharField(max_length=6, verbose_name="Registered PIN Code")
     
-    # Operating Address
+    # ✅ FIXED: Operating Address - all fields required except line2 and district
     op_address_line1 = models.CharField(max_length=300, verbose_name="Operating Address Line 1")
     op_address_line2 = models.CharField(max_length=300, blank=True, null=True, verbose_name="Operating Address Line 2")
     op_city = models.CharField(max_length=100, verbose_name="Operating City")
@@ -203,7 +203,7 @@ class SolarVendor(models.Model):
     op_state = models.CharField(max_length=50, choices=INDIAN_STATES, verbose_name="Operating State")
     op_pin_code = models.CharField(max_length=6, verbose_name="Operating PIN Code")
     
-    # Authorized Signatory Details
+    # ✅ FIXED: Authorized Signatory Details - using signatory_full_name NOT signatory_name
     signatory_full_name = models.CharField(max_length=200)
     signatory_designation = models.CharField(max_length=100)
     signatory_mobile = models.CharField(max_length=15)
